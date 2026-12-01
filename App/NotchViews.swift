@@ -49,14 +49,19 @@ struct NotchRootView: View {
         let size = shapeSize
         let shape = NotchShape(topRadius: topRadius, bottomRadius: bottomRadius)
         ZStack(alignment: .top) {
-            // Closed, this sits exactly over the hardware notch, black on
-            // black, so opening reads as the notch itself growing. Screens
-            // without a notch have nothing to grow from, so there it fades.
+            // Opening starts from behind the hardware notch, so it reads as
+            // the notch itself growing. Closed, the shape is invisible rather
+            // than black on black: it sits above every Space, and the switch
+            // animation would otherwise show it. Hover doesn't need it (the
+            // controller polls the pointer). It appears at once on opening,
+            // and fades only once the shrink has tucked it back in.
             shape
                 .fill(Color.black)
                 .frame(width: size.width, height: size.height)
                 .shadow(color: .black.opacity(model.mode == .expanded ? 0.45 : 0), radius: 14, y: 6)
-                .opacity(model.mode == .hidden && !model.geometry.hasPhysicalNotch ? 0 : 1)
+                .animation(model.mode == .hidden ? .linear(duration: 0.08).delay(0.35) : nil) {
+                    $0.opacity(model.mode == .hidden ? 0 : 1)
+                }
 
             ZStack(alignment: .top) {
                 switch model.mode {
