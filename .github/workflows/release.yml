@@ -29,11 +29,31 @@ jobs:
       - name: Test
         run: cd ShelfCore && swift test
 
+      - name: Import signing certificate
+        # The same Apple Development certificate install.sh signs with, so an
+        # update keeps the designated requirement macOS ties privacy grants to:
+        # ad-hoc builds lost Desktop access on every update.
+        env:
+          CERT_P12: ${{ secrets.SIGNING_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD=$(uuidgen)
+          echo "$CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$CERT_PASSWORD" -A -f pkcs12 -k "$KEYCHAIN"
+          rm "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          # "Apple Development" alone picks the identity, so it must be the only one.
+          count=$(security find-identity -v -p codesigning "$KEYCHAIN" | grep -c "Apple Development" || true)
+          [[ "$count" == 1 ]] || { echo "::error::Expected 1 Apple Development identity, found $count"; exit 1; }
+
       - name: Build
         env:
-          # Ad-hoc, like Dictation's CI builds. Sparkle verifies updates with
-          # its own EdDSA signature, not the code signature.
-          NOTCHSHELF_SIGN_IDENTITY: "-"
+          NOTCHSHELF_SIGN_IDENTITY: "Apple Development"
         run: ./scripts/build.sh
 
       - name: Zip app

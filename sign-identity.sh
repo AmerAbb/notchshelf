@@ -7,7 +7,8 @@
 # that requirement is the code hash, which changes on every rebuild, so macOS
 # would ask again after each ./install.sh. A real certificate pins it.
 #
-# CI builds pass NOTCHSHELF_SIGN_IDENTITY="-" (ad-hoc), like Dictation's.
+# CI imports the same certificate and passes NOTCHSHELF_SIGN_IDENTITY="Apple
+# Development", so updates keep the grant too.
 #
 # Order: $NOTCHSHELF_SIGN_IDENTITY → $PREFERRED → any Apple Development → ad-hoc.
 
