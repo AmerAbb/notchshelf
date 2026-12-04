@@ -22,7 +22,13 @@ cp -R build/DerivedData/Build/Products/Release/notchshelf.app .
 
 APP=notchshelf.app
 SPARKLE="$APP/Contents/Frameworks/Sparkle.framework/Versions/B"
-sign() { codesign --force --options runtime --timestamp=none --sign "$IDENTITY" "$@"; }
+# Hardened runtime only with a real certificate. It turns on library
+# validation, and an ad-hoc binary has no Team ID to match its frameworks
+# against, so dyld refuses Sparkle and the app dies at launch. It only matters
+# for notarization, which ad-hoc builds never get anyway.
+RUNTIME=(--options runtime)
+[[ "$IDENTITY" == "-" ]] && RUNTIME=()
+sign() { codesign --force "${RUNTIME[@]}" --timestamp=none --sign "$IDENTITY" "$@"; }
 sign "$SPARKLE/XPCServices/Installer.xpc"
 sign --preserve-metadata=entitlements "$SPARKLE/XPCServices/Downloader.xpc"
 sign "$SPARKLE/Autoupdate"
