@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import ShelfCore
 
@@ -150,6 +151,44 @@ final class ShelfStoreTests: XCTestCase {
         XCTAssertNil(store.existingItem(matching: try makeFile("bigger.png", contents: "more pixels")))
         XCTAssertEqual(store.existingItem(matching: Data("pixels".utf8))?.id, item.id)
         XCTAssertNil(store.existingItem(matching: Data("nope".utf8)))
+    }
+
+    /// An image dragged back from another app arrives as image data, which the
+    /// drop handler re-encodes (TIFF → PNG): same pixels, different bytes.
+    func testAnImageHandedBackAsDataIsRecognisedByItsPixels() throws {
+        let store = makeStore()
+        let original = inbox.appendingPathComponent("shot.png")
+        try png(width: 40, height: 30, marker: 0).write(to: original)
+        let item = try store.ingest(fileAt: original, as: .screenshot, move: true)
+
+        let original_ = try Data(contentsOf: store.url(for: item))
+        let reEncoded = try XCTUnwrap(NSImage(data: original_).flatMap {
+            $0.tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }
+        })
+        XCTAssertNotEqual(reEncoded, original_, "the test needs bytes that differ")
+
+        XCTAssertEqual(store.existingItem(matching: reEncoded)?.id, item.id)
+        XCTAssertNil(store.existingItem(matching: try png(width: 40, height: 30, marker: 1)), "one pixel differs")
+        XCTAssertNil(store.existingItem(matching: try png(width: 30, height: 40, marker: 0)), "different size")
+    }
+
+    /// A gradient (so it isn't trivially compressible) with one pixel set by `marker`.
+    func png(width: Int, height: Int, marker: UInt8) throws -> Data {
+        let rep = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8,
+            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: width * 4, bitsPerPixel: 32
+        ))
+        let pixels = try XCTUnwrap(rep.bitmapData)
+        for y in 0..<height {
+            for x in 0..<width {
+                let i = (y * width + x) * 4
+                pixels[i] = UInt8(x * 255 / width); pixels[i + 1] = UInt8(y * 255 / height)
+                pixels[i + 2] = 128; pixels[i + 3] = 255
+            }
+        }
+        pixels[0] = marker == 0 ? pixels[0] : pixels[0] &+ 40
+        return try XCTUnwrap(rep.representation(using: .png, properties: [:]))
     }
 
     func testRelativeTime() {

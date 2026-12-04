@@ -91,11 +91,22 @@ public final class ShelfStore {
         }
     }
 
-    /// The shelf item whose file holds exactly these bytes, if any.
+    /// The shelf item whose file holds these bytes, or, for an image, these
+    /// exact pixels.
+    ///
+    /// Images dragged back from another app arrive as image data that the drop
+    /// handler re-encodes, so the bytes never match the file they came from;
+    /// the pixels do.
     public func existingItem(matching data: Data) -> ShelfItem? {
-        items.first { item in
+        let sameBytes = items.first { item in
             let candidate = url(for: item)
             return fileSize(candidate) == data.count && (try? Data(contentsOf: candidate)) == data
+        }
+        if let sameBytes { return sameBytes }
+        guard let dropped = ImageSource(data: data) else { return nil }
+        return items.first { item in
+            guard let candidate = ImageSource(url: url(for: item)), candidate.size == dropped.size else { return false }
+            return candidate.pixels() == dropped.pixels()
         }
     }
 
