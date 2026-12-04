@@ -367,6 +367,11 @@ struct ThumbnailCell: View {
                 } else {
                     Image(nsImage: image).resizable().aspectRatio(contentMode: .fill)
                         .frame(width: size.width, height: size.height)
+                        // A filled image overflows its frame; the clip below hides
+                        // that but still lets it catch the mouse. A wide image's
+                        // overhang then swallowed clicks and drags meant for the
+                        // cell beside it. ItemInteraction handles the mouse anyway.
+                        .allowsHitTesting(false)
                 }
             }
         }
