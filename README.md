@@ -21,7 +21,9 @@ never clean.
 - **iOS Simulator screenshots too.** ⌘S in the Simulator saves to the Desktop
   by default; those get picked up as well (📱 badge).
 - **A short peek when one lands**, a thumbnail beside the notch, so you know it
-  arrived without hovering.
+  arrived without hovering. It's live: **drag** it straight out, or **click**
+  to copy (⌥-click for the path). It stays while the pointer is on it; hover
+  the notch itself to open the whole shelf.
 - **Hover the notch to open the shelf.**
   - **Click** a thumbnail to copy it, then ⌘V anywhere.
   - **Drag** it out into Slack, Figma, Xcode, a ticket… it copies, so you can

@@ -38,6 +38,8 @@ final class NotchModel {
     @ObservationIgnored private var flashTask: Task<Void, Never>?
 
     static let peekEar: CGFloat = 74
+    /// How far the peek's shape reaches out past each side of the notch.
+    static let peekEarSpan: CGFloat = peekEar + 6
     static let cellSize = CGSize(width: 116, height: 76)
 
     init(store: ShelfStore) {
@@ -58,17 +60,37 @@ final class NotchModel {
 
     // MARK: Peek
 
+    /// The pointer is on the peek's thumbnail, or is dragging it out: the
+    /// peek stays until it's let go, then leaves shortly after.
+    var isPeekHeld = false {
+        didSet {
+            guard isPeekHeld != oldValue else { return }
+            if isPeekHeld { peekTask?.cancel() } else { endPeek(after: .seconds(1.2)) }
+        }
+    }
+
     func peek(_ item: ShelfItem, label: String) {
         guard mode != .expanded else { return }
         peekItemID = item.id
         peekLabel = label
         mode = .peek
+        endPeek(after: .seconds(2.4))
+    }
+
+    private func endPeek(after delay: Duration) {
         peekTask?.cancel()
+        guard mode == .peek, !isPeekHeld else { return }
         peekTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2.4))
-            guard !Task.isCancelled, let self, self.mode == .peek else { return }
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self, self.mode == .peek, !self.isPeekHeld else { return }
             self.mode = .hidden
         }
+    }
+
+    /// Clicking the peek's thumbnail: copy it (⌥: its path), as on the shelf.
+    func clickPeek(modifiers: NSEvent.ModifierFlags) {
+        guard let item = peekItemID.flatMap(store.item) else { return }
+        if modifiers.contains(.option) { copyPaths([item]) } else { copy([item]) }
     }
 
     // MARK: Which items an action applies to

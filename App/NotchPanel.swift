@@ -8,6 +8,7 @@ final class NotchPanel: NSPanel {
     /// Gets first look at key presses; return true to swallow one.
     var keyHandler: ((NSEvent) -> Bool)?
     weak var previewSource: PreviewSource?
+    var canBecomeKeyNow: (() -> Bool)?
 
     init() {
         super.init(
@@ -35,7 +36,7 @@ final class NotchPanel: NSPanel {
 
     // Key only so Space (Quick Look), Esc and ⌘C reach us while the shelf is
     // open. Non-activating, so the app you were using stays the active app.
-    override var canBecomeKey: Bool { true }
+    override var canBecomeKey: Bool { canBecomeKeyNow?() ?? true }
     override var canBecomeMain: Bool { false }
 
     /// macOS nudges windows out from under the menu bar; this one belongs there.

@@ -27,6 +27,8 @@ final class NotchController: NSObject {
     /// left, or you click elsewhere.
     private var openedFromMenu = false
     private var dragChangeCountAtMouseDown: Int?
+    /// `-demoMode peekhover`: the peek as if the pointer were on it.
+    private var demoHoldsPeek = false
 
     /// How long the pointer must rest on the notch before the shelf opens.
     /// Brushing past on the way to a menu shouldn't open it.
@@ -41,6 +43,9 @@ final class NotchController: NSObject {
         host.sizingOptions = []
         panel.contentView = host
         panel.previewSource = previewSource
+        // Clicking the peek mustn't take the keyboard from the app you're in:
+        // the ⌘V after copying a screenshot belongs there.
+        panel.canBecomeKeyNow = { [weak model] in model?.mode != .peek }
         panel.keyHandler = { [weak self] event in self?.handleKey(event) ?? false }
         previewSource.onClose = { Focus.giveBack() }
         model.onQuickLook = { [weak self] in self?.toggleQuickLook() }
@@ -103,8 +108,15 @@ final class NotchController: NSObject {
     /// The closed notch, a little wider, reaching to the very top pixel row.
     private var closedZone: CGRect {
         let notch = model.geometry.notchRect
-        let extraWidth: CGFloat = model.mode == .peek ? NotchModel.peekEar + 6 : 6
+        let extraWidth: CGFloat = model.mode == .peek ? NotchModel.peekEarSpan : 6
         return CGRect(x: notch.minX - extraWidth, y: notch.minY, width: notch.width + extraWidth * 2, height: notch.height + 2)
+    }
+
+    /// The peek's thumbnail wing, left of the notch.
+    private var peekThumbnailZone: CGRect {
+        let notch = model.geometry.notchRect
+        return CGRect(x: notch.minX - NotchModel.peekEarSpan, y: notch.minY,
+                      width: NotchModel.peekEarSpan, height: notch.height + 2)
     }
 
     // MARK: Opening and closing
@@ -116,6 +128,21 @@ final class NotchController: NSObject {
         switch model.mode {
         case .hidden, .peek:
             let fileDrag = isFileDragInProgress()
+            // On the peek's thumbnail, it is there to be clicked or dragged
+            // out, so the panel takes the mouse and the shelf stays shut.
+            // Holding the button keeps it, so a drag that leaves the wing
+            // before it gets going isn't cut off. A file dragged in from
+            // elsewhere still opens the shelf, to be dropped on it.
+            let buttonDown = NSEvent.pressedMouseButtons & 1 != 0
+            let onPeek = model.mode == .peek && !fileDrag
+                && (demoHoldsPeek || peekThumbnailZone.contains(pointer) || (model.isPeekHeld && buttonDown))
+            if model.isPeekHeld != onPeek { model.isPeekHeld = onPeek }
+            if panel.ignoresMouseEvents == onPeek { panel.ignoresMouseEvents = !onPeek }
+            if onPeek {
+                hoverStartedAt = nil
+                return
+            }
+
             // A drag gets a more generous target: aiming while dragging is harder.
             let zone = fileDrag ? closedZone.insetBy(dx: -40, dy: -30) : closedZone
             guard zone.contains(pointer) else {
@@ -167,6 +194,7 @@ final class NotchController: NSObject {
     func expand() {
         guard model.mode != .expanded else { return }
         model.mode = .expanded
+        model.isPeekHeld = false
         lastInsideAt = Date()
         hoverStartedAt = nil
         panel.ignoresMouseEvents = false
@@ -268,6 +296,11 @@ final class NotchController: NSObject {
             showShelf()
             model.hoveredID = model.items.first?.id
         case "peek": if let item = model.items.first { model.peek(item, label: "Shelved") }
+        case "peekhover":
+            if let item = model.items.first {
+                model.peek(item, label: "Shelved")
+                demoHoldsPeek = true
+            }
         case "collapse":
             // Open, then close after a second; snapshotDelay counts from the close.
             showShelf()

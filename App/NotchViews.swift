@@ -99,19 +99,23 @@ struct NotchRootView: View {
         // A touch smaller than the hardware notch, so the closed shape is
         // always fully behind it whatever its exact corner radius.
         case .hidden: return CGSize(width: notch.width - 6, height: notch.height - 2)
-        case .peek: return CGSize(width: notch.width + 2 * NotchModel.peekEar + 12, height: notch.height)
+        case .peek: return CGSize(width: notch.width + 2 * NotchModel.peekEarSpan, height: notch.height)
         case .expanded: return model.expandedSize
         }
     }
 }
 
 /// The wings either side of the notch that briefly confirm a capture landed.
+/// The thumbnail's wing can be clicked to copy it or dragged out, so a fresh
+/// screenshot can be used without opening the shelf.
 struct PeekView: View {
     let model: NotchModel
     let inset: CGFloat
 
     var body: some View {
         let item = model.peekItemID.flatMap(model.store.item)
+        let held = model.isPeekHeld
+        let flashing = item != nil && model.flashID == item?.id
         HStack(spacing: 0) {
             Group {
                 if let item, let image = model.thumbnail(item) {
@@ -122,19 +126,31 @@ struct PeekView: View {
             }
             .frame(width: NotchModel.peekEar - 24, height: max(14, model.notchSize.height - 12))
             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .strokeBorder(Color.white.opacity(held ? 0.7 : 0), lineWidth: 1.5)
+            )
+            .scaleEffect(held ? 1.08 : 1)
+            .animation(.easeOut(duration: 0.12), value: held)
+            .padding(.leading, inset)
+            // The whole wing, up to the notch, is the thing to grab.
+            .frame(width: NotchModel.peekEarSpan, height: model.notchSize.height, alignment: .leading)
+            .overlay {
+                if let item { ItemInteraction(item: item, model: model, inPeek: true) }
+            }
 
             Spacer(minLength: 0)
 
             HStack(spacing: 4) {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                Text(model.peekLabel)
+                Text(flashing ? model.flashText : model.peekLabel)
             }
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(.white)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
+            .padding(.trailing, inset)
         }
-        .padding(.horizontal, inset)
     }
 }
 

@@ -12,6 +12,9 @@ final class ItemInteractionView: NSView, NSDraggingSource {
     var onDragStateChange: ((Bool) -> Void)?
     var dragPayload: (() -> [(url: URL, image: NSImage?)])?
     var menuProvider: (() -> NSMenu?)?
+    /// Drag a picture this wide, in the image's own proportions, centred on
+    /// the pointer, instead of one squeezed to this view's frame.
+    var dragImageWidth: CGFloat?
 
     private var mouseDownPoint: NSPoint?
     private var isDragging = false
@@ -47,10 +50,13 @@ final class ItemInteractionView: NSView, NSDraggingSource {
             // the file itself.
             let item = NSDraggingItem(pasteboardWriter: entry.url as NSURL)
             let offset = CGFloat(index) * 6
-            item.setDraggingFrame(
-                bounds.offsetBy(dx: offset, dy: -offset),
-                contents: entry.image ?? NSWorkspace.shared.icon(forFile: entry.url.path)
-            )
+            let image = entry.image ?? NSWorkspace.shared.icon(forFile: entry.url.path)
+            var frame = bounds
+            if let width = dragImageWidth, image.size.width > 0 {
+                let height = width * image.size.height / image.size.width
+                frame = NSRect(x: start.x - width / 2, y: start.y - height / 2, width: width, height: height)
+            }
+            item.setDraggingFrame(frame.offsetBy(dx: offset, dy: -offset), contents: image)
             return item
         }
         onDragStateChange?(true)
@@ -81,6 +87,9 @@ final class ItemInteractionView: NSView, NSDraggingSource {
 struct ItemInteraction: NSViewRepresentable {
     let item: ShelfItem
     let model: NotchModel
+    /// On the peek beside the notch rather than the open shelf: click copies,
+    /// drag takes just this item, and hover is the controller's business.
+    var inPeek = false
 
     func makeNSView(context: Context) -> ItemInteractionView {
         let view = ItemInteractionView()
@@ -94,6 +103,16 @@ struct ItemInteraction: NSViewRepresentable {
 
     private func configure(_ view: ItemInteractionView) {
         let item = item, model = model
+        view.onDragStateChange = { model.isDraggingOut = $0 }
+        if inPeek {
+            view.onClick = { model.clickPeek(modifiers: $0) }
+            view.onHover = nil
+            view.dragPayload = { [(url: model.url(item), image: model.thumbnail(item))] }
+            view.dragImageWidth = NotchModel.cellSize.width
+            view.menuProvider = nil
+            return
+        }
+        view.dragImageWidth = nil
         view.onClick = { modifiers in model.click(item, modifiers: modifiers) }
         view.onHover = { inside in
             if inside {
@@ -102,7 +121,6 @@ struct ItemInteraction: NSViewRepresentable {
                 model.hoveredID = nil
             }
         }
-        view.onDragStateChange = { model.isDraggingOut = $0 }
         view.dragPayload = {
             model.targets(for: item).map { (url: model.url($0), image: model.thumbnail($0)) }
         }
